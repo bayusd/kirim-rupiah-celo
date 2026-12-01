@@ -1,84 +1,105 @@
-import {
-  createPublicClient,
-  createWalletClient,
-  custom,
-  http,
-  parseAbi,
-  formatUnits,
-  parseUnits,
-  keccak256,
-  toBytes,
-} from 'https://esm.sh/viem@2.38.0';
-import { celo } from 'https://esm.sh/viem@2.38.0/chains';
-
+// KirimRupiah UI — zero-dependency: manual ABI encoding + JSON-RPC + window.ethereum.
+// No CDN imports, so the page works in any wallet browser.
 const cfg = window.KR_CONFIG;
 const $ = (id) => document.getElementById(id);
 
-const escrowAbi = parseAbi([
-  'function createInvoice(address payee, uint256 usdtAmount, uint256 idrxMin, bytes32 memoHash, uint64 refundWindow) returns (uint256)',
-  'function payInvoice(uint256 id)',
-  'function getInvoice(uint256 id) view returns ((address payee, address payer, uint256 usdtAmount, uint256 idrxMin, uint256 idrxPaid, uint64 createdAt, uint64 paidAt, uint64 refundAfter, bytes32 memoHash, bytes32 textileTxHash, uint8 status))',
-  'event InvoiceCreated(uint256 indexed id, address indexed payee, uint256 usdtAmount, uint256 idrxMin, bytes32 memoHash)',
-]);
-const erc20Abi = parseAbi([
-  'function approve(address spender, uint256 amount) returns (bool)',
-  'function allowance(address owner, address spender) view returns (uint256)',
-]);
-
-const publicClient = createPublicClient({ chain: celo, transport: http(cfg.rpcUrl) });
+const SEL = {
+  createInvoice: '0xba1fe5c5', // createInvoice(address,uint256,uint256,bytes32,uint64)
+  payInvoice: '0xac60a6cd', // payInvoice(uint256)
+  getInvoice: '0x3a23cc0a', // getInvoice(uint256)
+  approve: '0x095ea7b3', // approve(address,uint256)
+  allowance: '0xdd62ed3e', // allowance(address,address)
+};
 const STATUS = ['Open — awaiting payment', 'Paid — converting', 'Settled — IDRX released', 'Refunded', 'Cancelled'];
+const RPCS = [cfg.rpcUrl, 'https://celo.drpc.org', 'https://rpc.ankr.com/celo', 'https://1rpc.io/celo'];
 
-let liveRateIdrxPerUsdt = null; // number, IDRX per 1 USD₮
+let liveRateIdrxPerUsdt = null;
 
-function fmtIdrx(baseUnits) {
-  return `${Number(formatUnits(baseUnits, 2)).toLocaleString('en-US', { maximumFractionDigits: 2 })} IDRX`;
+const pad32 = (hex) => hex.replace(/^0x/, '').padStart(64, '0');
+const encUint = (v) => pad32(BigInt(v).toString(16));
+const encAddr = (a) => pad32(a.toLowerCase());
+const encBytes32 = (h) => pad32(h);
+
+function fmtUnits(base, decimals) {
+  const v = BigInt(base);
+  const d = 10n ** BigInt(decimals);
+  const whole = v / d;
+  const frac = (v % d).toString().padStart(decimals, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : `${whole}`;
 }
-function fmtUsdt(baseUnits) {
-  return `${formatUnits(baseUnits, 6)} USD₮`;
+const fmtIdrx = (b) => `${Number(fmtUnits(b, 2)).toLocaleString('en-US', { maximumFractionDigits: 2 })} IDRX`;
+const fmtUsdt = (b) => `${fmtUnits(b, 6)} USD₮`;
+const txLink = (h) => `<a href="https://celoscan.io/tx/${h}" target="_blank" rel="noopener">${h.slice(0, 10)}…${h.slice(-6)}</a>`;
+
+async function rpc(method, params) {
+  let lastErr;
+  for (const url of RPCS) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      const json = await res.json();
+      if (json.error) throw new Error(json.error.message ?? 'rpc error');
+      return json.result;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr ?? new Error('all RPC endpoints failed');
 }
-function txLink(hash) {
-  return `<a href="https://celoscan.io/tx/${hash}" target="_blank" rel="noopener">${hash.slice(0, 10)}…${hash.slice(-6)}</a>`;
+
+const ethCall = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+
+function wordAt(hex, i) {
+  const h = hex.replace(/^0x/, '');
+  return h.slice(i * 64, i * 64 + 64);
+}
+const wordUint = (hex, i) => BigInt('0x' + wordAt(hex, i));
+const wordAddr = (hex, i) => '0x' + wordAt(hex, i).slice(24);
+
+async function getInvoice(id) {
+  const data = SEL.getInvoice + encUint(id);
+  const out = await ethCall(cfg.escrow, data);
+  return {
+    payee: wordAddr(out, 0),
+    payer: wordAddr(out, 1),
+    usdtAmount: wordUint(out, 2),
+    idrxMin: wordUint(out, 3),
+    idrxPaid: wordUint(out, 4),
+    textileTxHash: '0x' + wordAt(out, 9),
+    status: Number(wordUint(out, 10)),
+  };
 }
 
 async function loadRate() {
-  try {
-    const res = await fetch('https://api.textilecredit.com/v2/rfq/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chainId: cfg.chainId,
-        sellToken: cfg.usdt,
-        buyToken: cfg.idrx,
-        sellAmount: '1000000',
-      }),
-    });
-    const json = await res.json();
-    const data = json.data ?? json;
-    const buy = data.buyAmount ?? data.quote?.buyAmount;
-    if (!buy) throw new Error('no_quote');
-    liveRateIdrxPerUsdt = Number(formatUnits(BigInt(buy), 2));
-    $('rate').textContent = `1 USD₮ ≈ ${liveRateIdrxPerUsdt.toLocaleString('en-US', { maximumFractionDigits: 2 })} IDRX`;
-    $('ratePill').textContent = 'live preview';
-    $('ratePill').classList.remove('warn');
-  } catch {
-    // Fallback: price ladder (no-auth GET).
+  const sources = [];
+  if (cfg.rateProxy) sources.push(async () => {
+    const res = await fetch(`${cfg.rateProxy}/rate?sellAmount=1000000`);
+    const j = await res.json();
+    return j.buyAmount;
+  });
+  sources.push(async () => {
+    const res = await fetch('rate.json', { cache: 'no-store' });
+    const j = await res.json();
+    return j.buyAmount;
+  });
+  for (const src of sources) {
     try {
-      const res = await fetch(`https://api.textilecredit.com/v2/rfq/levels?chainId=${cfg.chainId}`);
-      const json = await res.json();
-      const pair = json.data.pairs.find(
-        (p) => p.sellToken.toLowerCase() === cfg.usdt.toLowerCase() && p.buyToken.toLowerCase() === cfg.idrx.toLowerCase()
-      );
-      const lvl = pair.levels[0];
-      liveRateIdrxPerUsdt = Number(formatUnits(BigInt(lvl.buyAmount), 2)) / Number(formatUnits(BigInt(lvl.sellAmount), 6));
+      const buy = await src();
+      if (!buy) continue;
+      liveRateIdrxPerUsdt = Number(fmtUnits(BigInt(buy), 2));
       $('rate').textContent = `1 USD₮ ≈ ${liveRateIdrxPerUsdt.toLocaleString('en-US', { maximumFractionDigits: 2 })} IDRX`;
-      $('ratePill').textContent = 'ladder';
-    } catch {
-      $('rate').textContent = 'rate unavailable right now';
-      $('ratePill').textContent = 'offline';
-      $('ratePill').classList.add('warn');
-    }
+      $('ratePill').textContent = 'live preview';
+      $('ratePill').classList.remove('warn');
+      updateFloor();
+      return;
+    } catch { /* try next source */ }
   }
-  updateFloor();
+  $('rate').textContent = 'rate unavailable right now';
+  $('ratePill').textContent = 'offline';
+  $('ratePill').classList.add('warn');
 }
 
 function updateFloor() {
@@ -87,21 +108,44 @@ function updateFloor() {
     $('floorOut').textContent = '—';
     return;
   }
-  const floor = amt * liveRateIdrxPerUsdt * 0.995; // 0.5% buffer under preview
+  const floor = amt * liveRateIdrxPerUsdt * 0.995;
   $('floorOut').textContent = `${floor.toLocaleString('en-US', { maximumFractionDigits: 2 })} IDRX (live rate − 0.5%)`;
-}
-
-async function walletClient() {
-  if (!window.ethereum) throw new Error('No wallet found. Open this page in a wallet browser (MiniPay, MetaMask).');
-  const client = createWalletClient({ chain: celo, transport: custom(window.ethereum) });
-  const [account] = await client.requestAddresses();
-  return { client, account };
 }
 
 function setStatus(id, msg, ok = true) {
   const el = $(id);
   el.textContent = msg;
   el.className = `status ${ok ? 'ok' : 'err'}`;
+}
+
+async function connectWallet() {
+  if (!window.ethereum) throw new Error('No wallet found. Open this page in a wallet browser (MiniPay, MetaMask).');
+  const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  try {
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xa4ec' }] });
+  } catch { /* chain switch is best-effort; sends will surface errors */ }
+  return accounts[0];
+}
+
+async function sendTx(from, to, data) {
+  const hash = await window.ethereum.request({
+    method: 'eth_sendTransaction',
+    params: [{ from, to, data }],
+  });
+  for (let i = 0; i < 60; i++) {
+    const receipt = await rpc('eth_getTransactionReceipt', [hash]).catch(() => null);
+    if (receipt) {
+      if (receipt.status !== '0x1') throw new Error('transaction reverted');
+      return hash;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error('transaction not confirmed in time');
+}
+
+async function sha256Bytes32(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return '0x' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function createInvoice() {
@@ -111,25 +155,23 @@ async function createInvoice() {
     const amt = $('amount').value;
     const memo = $('memo').value.trim();
     if (!/^0x[0-9a-fA-F]{40}$/.test(payee)) throw new Error('Enter a valid freelancer wallet address.');
-    const usdtAmount = parseUnits(amt, 6);
+    const usdtAmount = BigInt(Math.round(Number(amt) * 1e6));
     if (usdtAmount < 1_000_000n) throw new Error('Minimum invoice is 1 USD₮ (Textile corridor minimum).');
     if (!liveRateIdrxPerUsdt) throw new Error('Live rate not loaded yet.');
-    const floorIdrx = Math.floor(Number(amt) * liveRateIdrxPerUsdt * 0.995 * 100);
-    const { client, account } = await walletClient();
+    const floorIdrx = BigInt(Math.floor(Number(amt) * liveRateIdrxPerUsdt * 0.995 * 100));
+    const from = await connectWallet();
     setStatus('createStatus', 'Creating invoice…');
-    const hash = await client.writeContract({
-      account,
-      address: cfg.escrow,
-      abi: escrowAbi,
-      functionName: 'createInvoice',
-      args: [payee, usdtAmount, BigInt(floorIdrx), keccak256(toBytes(memo || 'KirimRupiah invoice')), 86400n],
-    });
-    setStatus('createStatus', `Invoice submitted: ${hash.slice(0, 10)}… waiting for confirmation`);
-    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    const data =
+      SEL.createInvoice +
+      encAddr(payee) +
+      encUint(usdtAmount) +
+      encUint(floorIdrx) +
+      encBytes32(await sha256Bytes32(memo || 'KirimRupiah invoice')) +
+      encUint(86400n);
+    const hash = await sendTx(from, cfg.escrow, data);
     setStatus('createStatus', `Invoice created (tx ${hash.slice(0, 10)}…). Share the invoice ID with your client.`);
-    return receipt;
   } catch (e) {
-    setStatus('createStatus', e.shortMessage ?? e.message, false);
+    setStatus('createStatus', e.message, false);
   }
 }
 
@@ -137,44 +179,20 @@ async function payInvoice() {
   try {
     if (!cfg.escrow) throw new Error('Escrow contract is being deployed — try again shortly.');
     const id = BigInt($('invoiceId').value);
-    const inv = await publicClient.readContract({
-      address: cfg.escrow,
-      abi: escrowAbi,
-      functionName: 'getInvoice',
-      args: [id],
-    });
+    const inv = await getInvoice(id);
     if (inv.status !== 0) throw new Error(`Invoice is not open (status: ${STATUS[inv.status]}).`);
-    const { client, account } = await walletClient();
-    const allowance = await publicClient.readContract({
-      address: cfg.usdt,
-      abi: erc20Abi,
-      functionName: 'allowance',
-      args: [account, cfg.escrow],
-    });
+    const from = await connectWallet();
+    const allowance = BigInt(await ethCall(cfg.usdt, SEL.allowance + encAddr(from) + encAddr(cfg.escrow)));
     if (allowance < inv.usdtAmount) {
       setStatus('payStatus', 'Approving USD₮…');
-      const ah = await client.writeContract({
-        account,
-        address: cfg.usdt,
-        abi: erc20Abi,
-        functionName: 'approve',
-        args: [cfg.escrow, inv.usdtAmount],
-      });
-      await publicClient.waitForTransactionReceipt({ hash: ah });
+      await sendTx(from, cfg.usdt, SEL.approve + encAddr(cfg.escrow) + encUint(inv.usdtAmount));
     }
     setStatus('payStatus', 'Paying invoice…');
-    const hash = await client.writeContract({
-      account,
-      address: cfg.escrow,
-      abi: escrowAbi,
-      functionName: 'payInvoice',
-      args: [id],
-    });
-    await publicClient.waitForTransactionReceipt({ hash });
+    await sendTx(from, cfg.escrow, SEL.payInvoice + encUint(id));
     setStatus('payStatus', 'Paid. The agent is converting on Textile FX — load the receipt to watch it settle.');
     await loadReceipt();
   } catch (e) {
-    setStatus('payStatus', e.shortMessage ?? e.message, false);
+    setStatus('payStatus', e.message, false);
   }
 }
 
@@ -182,23 +200,19 @@ async function loadReceipt() {
   try {
     if (!cfg.escrow) throw new Error('Escrow contract is being deployed — receipts appear after the mainnet run.');
     const id = BigInt($('invoiceId').value);
-    const inv = await publicClient.readContract({
-      address: cfg.escrow,
-      abi: escrowAbi,
-      functionName: 'getInvoice',
-      args: [id],
-    });
-    const zero = '0x0000000000000000000000000000000000000000000000000000000000000000';
+    const inv = await getInvoice(id);
+    const zero32 = '0x' + '0'.repeat(64);
+    const zeroAddr = '0x' + '0'.repeat(40);
     $('receipt').innerHTML = `
       <dt>Status</dt><dd>${STATUS[inv.status]}</dd>
       <dt>Freelancer</dt><dd class="mono">${inv.payee}</dd>
-      <dt>Client</dt><dd class="mono">${inv.payer === '0x0000000000000000000000000000000000000000' ? '—' : inv.payer}</dd>
+      <dt>Client</dt><dd class="mono">${inv.payer === zeroAddr ? '—' : inv.payer}</dd>
       <dt>Invoice</dt><dd>${fmtUsdt(inv.usdtAmount)} · floor ${fmtIdrx(inv.idrxMin)}</dd>
       <dt>IDRX paid</dt><dd>${inv.idrxPaid > 0n ? fmtIdrx(inv.idrxPaid) : '—'}</dd>
-      <dt>Textile tx</dt><dd class="mono">${inv.textileTxHash !== zero ? txLink(inv.textileTxHash) : '—'}</dd>`;
+      <dt>Textile tx</dt><dd class="mono">${inv.textileTxHash !== zero32 ? txLink(inv.textileTxHash) : '—'}</dd>`;
     setStatus('payStatus', 'Receipt loaded from chain.');
   } catch (e) {
-    setStatus('payStatus', e.shortMessage ?? e.message, false);
+    setStatus('payStatus', e.message, false);
   }
 }
 
