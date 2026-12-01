@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KirimRupiah — Get paid in dollars, settle in rupiah</title>
+<meta name="description" content="Invoicing agent for Indonesian freelancers: USD₮ invoices converted on Textile FX and paid out in IDRX on Celo, with onchain receipts." />
+<meta property="og:title" content="KirimRupiah — USD₮ invoices, IDRX payouts" />
+<meta property="og:description" content="Create a USD₮ invoice with a rate-locked IDRX target. The agent converts on Textile FX and pays the freelancer in IDRX on Celo." />
+<style>
+  :root{
+    --bg:#0b1512; --card:#12211b; --card2:#16281f; --line:#234033;
+    --ink:#f2f7f3; --muted:#a7bdb0; --accent:#fcff52; --accent-ink:#14240f;
+    --green:#35d07f; --red:#ff7a7a; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+  .wrap{max-width:920px;margin:0 auto;padding:20px 16px 64px}
+  header{display:flex;align-items:center;gap:12px;padding:10px 0 4px}
+  .logo{width:40px;height:40px;border-radius:10px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:900;font-size:20px}
+  .brand{font-weight:800;font-size:20px;letter-spacing:.2px}
+  .brand small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+  .hero{padding:28px 0 8px}
+  h1{font-size:clamp(28px,6vw,44px);line-height:1.12;margin:0 0 10px}
+  h1 .hl{color:var(--accent)}
+  .sub{color:var(--muted);font-size:17px;max-width:640px;margin:0}
+  .ratebar{margin:22px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+  .ratebar .big{font-size:24px;font-weight:800}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;background:#1d3a2b;color:var(--green);font-size:12px;font-weight:700}
+  .pill.warn{background:#3a2f1d;color:#ffd479}
+  .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:8px}
+  @media(min-width:760px){.grid{grid-template-columns:1fr 1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .card h2{margin:0 0 4px;font-size:18px}
+  .card p.hint{margin:0 0 14px;color:var(--muted);font-size:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+  input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:15px}
+  input:focus,textarea:focus{outline:2px solid var(--green);outline-offset:1px}
+  button{margin-top:16px;width:100%;padding:13px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:15px;cursor:pointer}
+  button.secondary{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .status{margin-top:12px;font-size:14px;min-height:20px}
+  .status.err{color:var(--red)} .status.ok{color:var(--green)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;word-break:break-all}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:14px;margin-top:10px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0}
+  a{color:var(--green)}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:26px 0 4px}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .step b{display:block;margin-bottom:4px}
+  .step span{color:var(--muted);font-size:13px}
+  .num{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:900;display:grid;place-items:center;margin-bottom:8px}
+  footer{margin-top:34px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+  .badge-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .badge{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">K</div>
+    <div class="brand">KirimRupiah<small>USD₮ invoices · IDRX payouts · Celo</small></div>
+  </header>
+
+  <section class="hero">
+    <h1>Get paid in dollars.<br /><span class="hl">Settle in rupiah.</span></h1>
+    <p class="sub">An invoicing agent for Indonesian freelancers and UMKM sellers. Create a USD₮ invoice with a rate-locked IDRX target — the agent converts on Textile FX and pays IDRX straight to the freelancer's wallet, with a public onchain receipt.</p>
+    <div class="badge-row">
+      <span class="badge">Celo mainnet</span>
+      <span class="badge">Textile FX corridor USD₮ → IDRX</span>
+      <span class="badge">ERC-8004 agent identity</span>
+      <span class="badge">Gas payable in USD₮</span>
+    </div>
+  </section>
+
+  <div class="ratebar" aria-live="polite">
+    <div>
+      <div style="color:var(--muted);font-size:12px">LIVE TEXTILE FX RATE</div>
+      <div class="big" id="rate">loading…</div>
+    </div>
+    <span class="pill" id="ratePill">preview</span>
+    <div style="color:var(--muted);font-size:13px" id="rateNote">Indicative preview for 1 USD₮. Firm quotes are bound to the taker wallet at settlement.</div>
+  </div>
+
+  <div class="steps">
+    <div class="step"><div class="num">1</div><b>Create invoice</b><span>Freelancer sets the USD₮ amount and locks an IDRX floor at the live rate.</span></div>
+    <div class="step"><div class="num">2</div><b>Client pays USD₮</b><span>Payment lands in the escrow contract. No manual conversion, no P2P risk.</span></div>
+    <div class="step"><div class="num">3</div><b>Agent converts</b><span>The agent takes a firm Textile FX quote and settles USD₮ → IDRX onchain.</span></div>
+    <div class="step"><div class="num">4</div><b>IDRX payout + receipt</b><span>IDRX is released to the freelancer. Every step is a public transaction.</span></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Create an invoice</h2>
+      <p class="hint">For freelancers: your IDRX floor is locked from the live rate minus a small buffer, so a rate move never eats your pay.</p>
+      <label for="payee">Freelancer wallet (receives IDRX)</label>
+      <input id="payee" placeholder="0x…" autocomplete="off" />
+      <label for="amount">Invoice amount (USD₮)</label>
+      <input id="amount" type="number" min="1" step="0.01" value="2" />
+      <label for="memo">Job memo</label>
+      <textarea id="memo" rows="2" placeholder="e.g. Logo design, final delivery"></textarea>
+      <div class="kv">
+        <dt>IDRX floor</dt><dd id="floorOut">—</dd>
+        <dt>Escrow</dt><dd class="mono" id="escrowOut">deploying…</dd>
+      </div>
+      <button id="createBtn">Connect wallet &amp; create invoice</button>
+      <div class="status" id="createStatus"></div>
+    </section>
+
+    <section class="card">
+      <h2>Pay &amp; track an invoice</h2>
+      <p class="hint">Clients pay USD₮ into escrow. The agent converts and releases IDRX automatically — watch the receipt fill in from chain data.</p>
+      <label for="invoiceId">Invoice ID</label>
+      <input id="invoiceId" type="number" min="1" step="1" value="1" />
+      <button id="payBtn">Pay invoice in USD₮</button>
+      <button id="lookupBtn" class="secondary">Load receipt</button>
+      <div class="status" id="payStatus"></div>
+      <dl class="kv" id="receipt"></dl>
+    </section>
+  </div>
+
+  <footer>
+    <p>Agent wallet: <span class="mono" id="agentOut"></span> · ERC-8004 agent: <span id="agentIdOut">registering…</span></p>
+    <p>Built for Celo <em>Agents Open for Business</em>, Track 1 — Stablecoin Corridors (Textile FX). Conversions settle through Textile's RFQ rail; escrow and receipts live in the KirimRupiah contract on Celo mainnet. If a conversion ever fails or settles below the locked floor, the payer can refund from escrow — no silent success states.</p>
+    <p><a href="https://github.com/bayusd/kirim-rupiah-celo">GitHub repository</a> · <a href="https://www.loops.house/agents-open-for-business">Hackathon page</a></p>
+  </footer>
+</div>
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
