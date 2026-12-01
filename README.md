@@ -76,5 +76,6 @@ node src/settle-invoice.mjs --escrow 0x... --invoice 1 --dry-run
 - [x] Escrow contract + 8/8 Foundry tests
 - [x] Agent: Textile preview/firm/settle client, guarded settle flow, ERC-8004 registration script
 - [x] Local end-to-end rehearsal passed (anvil, mock Textile leg)
-- [x] Hosted UI with live Textile rate
+- [x] Hosted UI with live Textile rate (Cloudflare Worker proxy + rate.json fallback)
+- [x] Demo video (69s, TTS + captions, real UI footage) — GitHub release demo-video-v1
 - [ ] Loops House enrollment (attribution code) → ERC-8004 registration → escrow deploy → first invoice → tagged conversion → freelancer payout (mainnet run, faucet-funded)
