@@ -4,3 +4,8 @@ contracts/cache/
 contracts/lib/
 .env
 *.log
+
+worker/node_modules/
+worker/.cloudflare/
+video/
+shots/

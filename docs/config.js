@@ -9,4 +9,5 @@ window.KR_CONFIG = {
   agentId: '', // ERC-8004 agentId after registration
   attributionCode: '', // Loops House code (public identifier, safe to publish)
   demoInvoiceId: 1,
+  rateProxy: 'https://kirim-rupiah-rate.bayusetiono27.workers.dev',
 };
